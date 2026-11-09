@@ -2392,8 +2392,22 @@ ${body}`;
    *   → wscript 退出后 node 变成孤儿进程，taskkill /T DSH 也带不走它。
    * 失败时返回 ok:false，调用方回退旧逻辑（保持原有行为不变）。
    */
-  function spawnSnowLumaDetached({ launcher, cwd, env }) {
-    if (process.platform !== 'win32') return { ok: false, error: '非 Windows 平台' };
+  // 跑 SnowLuma 用哪个 node：优先它自带的 node.exe。
+  // ⚠️ process.execPath 在 DSH 插件里是 "DeepSeek Harness.exe"（Electron），
+  // 拿它跑 index.mjs 会在 VBS 里静默失败 —— 2026-11-09 真机事故的根因。
+  function snowLumaNodeExe(appDir = '') {
+    try {
+      const bundled = path.join(String(appDir || ''), 'node.exe');
+      if (fs.existsSync(bundled)) return bundled;
+    } catch { /* 继续往下找 */ }
+    try {
+      const found = findNodeExe();
+      if (found) return found;
+    } catch { /* 回退 PATH */ }
+    return 'node';
+  }
+
+  function spawnSnowLumaDetached({ launcher, cwd, env }) {    if (process.platform !== 'win32') return { ok: false, error: '非 Windows 平台' };
     if (/["\r\n]/.test(String(launcher)) || /["\r\n]/.test(String(cwd))) {
       return { ok: false, error: '启动路径含引号或换行，拒绝写入 VBS' };
     }
@@ -2404,8 +2418,11 @@ ${body}`;
       const isBatch = lower.endsWith('.bat') || lower.endsWith('.cmd');
       let target;
       if (isBatch && fs.existsSync(entry)) {
-        // 直接起 node：绕开 launcher.bat 里的 cmd 窗口和末尾的 pause
-        target = `"${process.execPath}" "${entry}"`;
+        // 直接起 node：绕开 launcher.bat 里的 cmd 窗口和末尾的 pause。
+        // ⚠️ 不能用 process.execPath：插件跑在 DSH（Electron）里，execPath 是
+        // "DeepSeek Harness.exe"，拿它跑 index.mjs 必失败（VBS 里静默退出，
+        // 表现就是"一键启动没把 SnowLuma 拉起来"）。优先用 SnowLuma 自带的 node.exe。
+        target = `"${snowLumaNodeExe(appDir)}" "${entry}"`;
       } else if (isBatch) {
         target = `"${process.env.ComSpec || 'cmd.exe'}" /d /c ""${launcher}""`;
       } else {
@@ -2496,7 +2513,7 @@ ${body}`;
           const appDir = path.dirname(launcher);
           const entry = path.join(appDir, 'index.mjs');
           if (fs.existsSync(entry)) {
-            spawn(process.execPath, [entry], {
+            spawn(snowLumaNodeExe(appDir), [entry], {
               cwd: appDir, detached: true, stdio: 'ignore', env: nodePathEnv(), windowsHide: true,
             }).unref();
           } else {
