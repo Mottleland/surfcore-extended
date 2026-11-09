@@ -2479,7 +2479,9 @@ ${body}`;
         needsAccount: true,
         opened,
         webui: webui.url,
-        message: opened ? `SnowLuma 在登录页，已打开控制台 ${webui.url}` : `SnowLuma 在登录页：请打开 ${webui.url} 扫码`,
+        message: opened
+          ? `SnowLuma 在跑但还没加载 QQ 账号：已打开控制台 ${webui.url}，在里面点「加载账号」选鼠边号 (3359807818)`
+          : `SnowLuma 在跑但还没加载 QQ 账号：请打开 ${webui.url}，点「加载账号」选鼠边号 (3359807818)`,
       };
     }
 
@@ -2543,7 +2545,9 @@ ${body}`;
             webui: webui.url,
             launcher,
             launchMode: launchedBy,
-            message: opened ? `已启动 SnowLuma 并打开控制台 ${webui.url}` : `已启动 SnowLuma：${webui.url}`,
+            message: opened
+              ? `SnowLuma 已启动并打开控制台 ${webui.url}：在里面点「加载账号」选鼠边号 (3359807818)`
+              : `SnowLuma 已启动：打开 ${webui.url} 点「加载账号」选鼠边号 (3359807818)`,
           };
         }
       }
