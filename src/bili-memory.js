@@ -802,14 +802,22 @@ export function createBiliMemory({ stateDir, home = os.homedir(), biliDir = null
     if (!index || !Array.isArray(index.entries)) return null;
     const hist = history();
     const used = hist.used ?? {};
+    const cfgShare = (() => { try { return cfg()?.share ?? {}; } catch { return {}; } })();
+    // 2026-11-18：分享池以前允许 21 天内的旧素材，且按"分数优先"排序，
+    // 结果连着几天都在发前阵子看过的高分老视频。现在改成：
+    //   · 只分享最近 maxAgeDays（默认 7 天）内看过的；
+    //   · 排序改成"新的优先"，同一天再看分数/优先级。
+    const maxAgeDays = Math.max(1, Math.min(30, Number(cfgShare.maxAgeDays ?? 7) || 7));
     const cutoff = Date.now() - Math.max(1, historyDays) * 86400000;
     const pool = index.entries
       .filter((e) => e.shareable && e.type !== 'dynamic')
       .filter((e) => !isBlocked(`${e.title} ${e.text} ${e.quote}`))
       .filter((e) => e.score >= 12 || e.favorite || (e.quote && e.quote.length >= 18) || (e.anecdote && e.anecdote.length >= 60) || (e.reason && e.reason.length >= 24))
       .filter((e) => (e.text || e.quote || e.reason || '').length >= 18)
-      .filter((e) => !e.date || Date.now() - Date.parse(`${e.date}T00:00:00+08:00`) < 21 * 86400000)
-      .sort((a, b) => (b.priority || 0) - (a.priority || 0) || (b.score || 0) - (a.score || 0) || String(b.date).localeCompare(String(a.date)))
+      .filter((e) => !e.date || Date.now() - Date.parse(`${e.date}T00:00:00+08:00`) < maxAgeDays * 86400000)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date))
+        || (b.priority || 0) - (a.priority || 0)
+        || (b.score || 0) - (a.score || 0))
       .slice(0, 16);
     if (!pool.length) return null;
     const fresh = pool.filter((e) => !(Date.parse(used[e.id] ?? 0) > cutoff));
