@@ -150,8 +150,17 @@ export async function resolveSafeAddresses(hostname) {
     throw new Error(`域名解析失败：${error?.message ?? error}`);
   }
   if (!addresses.length) throw new Error('域名没有解析结果');
+  // DNS 返回值里允许「Clash / mihomo 的 fake-ip」网段（198.18.0.0/15）。
+  // 背景（2026-12-08 真机）：Clash Verge 开了 fake-ip 后，所有域名都解析到
+  // 198.18.0.x，被 SSRF 守卫判成内网 → 图片/网页/搜索全部被拦。
+  // fake-ip 的连接实际由本机代理按域名转发，不会因此访问到内网；而 URL 里
+  // **直接写 IP** 的请求仍然会被 isPrivateIp 拦掉（字面量检查在 L143）。
+  const isFakeIp = (ip) => {
+    const m = /^(\d+)\.(\d+)\./.exec(String(ip || ''));
+    return Boolean(m) && Number(m[1]) === 198 && Number(m[2]) >= 18 && Number(m[2]) <= 19;
+  };
   for (const { address } of addresses) {
-    if (isPrivateIp(address)) {
+    if (isPrivateIp(address) && !isFakeIp(address)) {
       throw new Error('域名解析到内网/本机地址，已阻止');
     }
   }
